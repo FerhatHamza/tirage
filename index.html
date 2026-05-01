@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tirage au sort</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 md:p-8">
+  <div class="max-w-4xl mx-auto space-y-8">
+    <!-- Titre -->
+    <h1 class="text-3xl font-bold text-center text-indigo-800">Système de tirage au sort</h1>
+    
+    <!-- Onglets de navigation -->
+    <div class="flex justify-center space-x-2 bg-white rounded-lg shadow p-2">
+      <button onclick="showTab('employees')" id="tab-employees" class="px-4 py-2 rounded-md bg-indigo-600 text-white font-medium">Employés</button>
+      <button onclick="showTab('concept1')" id="tab-concept1" class="px-4 py-2 rounded-md text-gray-600 hover:bg-gray-200">Concept 1</button>
+      <button onclick="showTab('concept2')" id="tab-concept2" class="px-4 py-2 rounded-md text-gray-600 hover:bg-gray-200">Concept 2</button>
+    </div>
+
+    <!-- SECTION EMPLOYÉS -->
+    <div id="section-employees" class="bg-white rounded-lg shadow p-6">
+      <h2 class="text-xl font-semibold mb-4">Gestion des employés</h2>
+      <!-- Formulaire d'ajout -->
+      <form id="employee-form" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <input type="text" id="name" placeholder="Nom" required class="border p-2 rounded">
+        <input type="date" id="recruitment_date" required class="border p-2 rounded">
+        <input type="text" id="fonction" placeholder="Fonction" required class="border p-2 rounded">
+        <select id="deja_forme" required class="border p-2 rounded">
+          <option value="">Déjà formé ?</option>
+          <option value="Oui">Oui</option>
+          <option value="Non">Non</option>
+        </select>
+        <input type="number" id="nombre_formations" placeholder="Nb formations" min="0" value="0" class="border p-2 rounded">
+        <div class="flex items-end">
+          <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 w-full">Ajouter</button>
+          <input type="hidden" id="edit-id">
+          <button type="button" id="cancel-edit" class="ml-2 bg-gray-300 text-gray-700 px-4 py-2 rounded hidden" onclick="resetForm()">Annuler</button>
+        </div>
+      </form>
+
+      <!-- Liste des employés -->
+      <div class="overflow-x-auto">
+        <table class="w-full table-auto border">
+          <thead>
+            <tr class="bg-gray-200">
+              <th class="p-2">Nom</th>
+              <th class="p-2">Date recrutement</th>
+              <th class="p-2">Fonction</th>
+              <th class="p-2">Déjà formé</th>
+              <th class="p-2">Nb formations</th>
+              <th class="p-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="employees-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECTION CONCEPT 1 -->
+    <div id="section-concept1" class="bg-white rounded-lg shadow p-6 hidden">
+      <h2 class="text-xl font-semibold mb-4">Concept 1 : Tirage pondéré par l'expérience</h2>
+      <div class="flex items-center space-x-4 mb-4">
+        <label class="font-medium">Nombre de gagnants :</label>
+        <input type="number" id="winners-count" min="1" value="1" class="border p-2 rounded w-20">
+        <button id="draw-concept1" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700">Effectuer le tirage</button>
+      </div>
+      <div id="concept1-result" class="mt-4 p-4 bg-indigo-50 rounded-lg hidden">
+        <h3 class="font-semibold text-lg mb-2">Résultats</h3>
+        <ul id="concept1-list" class="list-disc list-inside"></ul>
+      </div>
+    </div>
+
+    <!-- SECTION CONCEPT 2 -->
+    <div id="section-concept2" class="bg-white rounded-lg shadow p-6 hidden">
+      <h2 class="text-xl font-semibold mb-4">Concept 2 : Sélection prioritaire (formation par fonction)</h2>
+      <div id="concept2-functions-container" class="space-y-2 mb-4"></div>
+      <button id="draw-concept2" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700">Répartir les places</button>
+      <div id="concept2-result" class="mt-4 p-4 bg-indigo-50 rounded-lg hidden">
+        <h3 class="font-semibold text-lg mb-2">Résultats</h3>
+        <div id="concept2-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'https://cool-shape-96d9.didcrist.workers.dev'; // <-- À remplacer par l'URL de ton Worker
+
+    // ----- Gestion des onglets -----
+    function showTab(tab) {
+      document.querySelectorAll('[id^="section-"]').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.remove('bg-indigo-600', 'text-white'));
+      document.getElementById('section-' + tab).classList.remove('hidden');
+      document.getElementById('tab-' + tab).classList.add('bg-indigo-600', 'text-white');
+    }
+
+    // ----- Gestion des employés -----
+    async function loadEmployees() {
+      const res = await fetch(API_BASE + '/api/employees');
+      const employees = await res.json();
+      const tbody = document.getElementById('employees-tbody');
+      tbody.innerHTML = employees.map(e => `
+        <tr class="border-t">
+          <td class="p-2">${e.name}</td>
+          <td class="p-2">${e.recruitment_date}</td>
+          <td class="p-2">${e.fonction}</td>
+          <td class="p-2">${e.deja_forme}</td>
+          <td class="p-2">${e.nombre_formations}</td>
+          <td class="p-2">
+            <button onclick="editEmployee(${e.id})" class="text-blue-600 hover:underline mr-2">Modifier</button>
+            <button onclick="deleteEmployee(${e.id})" class="text-red-600 hover:underline">Supprimer</button>
+          </td>
+        </tr>
+      `).join('');
+      loadConcept2Functions(); // met à jour la liste des fonctions pour le concept 2
+    }
+
+    function resetForm() {
+      document.getElementById('employee-form').reset();
+      document.getElementById('edit-id').value = '';
+      document.getElementById('cancel-edit').classList.add('hidden');
+    }
+
+    async function saveEmployee(event) {
+      event.preventDefault();
+      const id = document.getElementById('edit-id').value;
+      const data = {
+        name: document.getElementById('name').value,
+        recruitment_date: document.getElementById('recruitment_date').value,
+        fonction: document.getElementById('fonction').value,
+        deja_forme: document.getElementById('deja_forme').value,
+        nombre_formations: parseInt(document.getElementById('nombre_formations').value) || 0
+      };
+      const method = id ? 'PUT' : 'POST';
+      const url = id ? `${API_BASE}/api/employees/${id}` : `${API_BASE}/api/employees`;
+      await fetch(url, {
+        method,
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+      });
+      resetForm();
+      loadEmployees();
+    }
+
+    async function editEmployee(id) {
+      const res = await fetch(`${API_BASE}/api/employees`);
+      const employees = await res.json();
+      const emp = employees.find(e => e.id === id);
+      if (!emp) return;
+      document.getElementById('name').value = emp.name;
+      document.getElementById('recruitment_date').value = emp.recruitment_date;
+      document.getElementById('fonction').value = emp.fonction;
+      document.getElementById('deja_forme').value = emp.deja_forme;
+      document.getElementById('nombre_formations').value = emp.nombre_formations;
+      document.getElementById('edit-id').value = emp.id;
+      document.getElementById('cancel-edit').classList.remove('hidden');
+    }
+
+    async function deleteEmployee(id) {
+      if (confirm('Supprimer cet employé ?')) {
+        await fetch(`${API_BASE}/api/employees/${id}`, { method: 'DELETE' });
+        loadEmployees();
+      }
+    }
+
+    document.getElementById('employee-form').addEventListener('submit', saveEmployee);
+    document.getElementById('cancel-edit').addEventListener('click', resetForm);
+
+    // ----- Concept 1 -----
+    document.getElementById('draw-concept1').addEventListener('click', async () => {
+      const count = parseInt(document.getElementById('winners-count').value) || 1;
+      const res = await fetch(`${API_BASE}/api/concept1`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ count })
+      });
+      const data = await res.json();
+      const box = document.getElementById('concept1-result');
+      const list = document.getElementById('concept1-list');
+      if (data.winners && data.winners.length) {
+        list.innerHTML = data.winners.map(w => `<li>${w.name}</li>`).join('');
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+        alert('Aucun éligible trouvé.');
+      }
+    });
+
+    // ----- Concept 2 -----
+    async function loadConcept2Functions() {
+      const res = await fetch(API_BASE + '/api/employees');
+      const employees = await res.json();
+      const functions = [...new Set(employees.map(e => e.fonction))];
+      const container = document.getElementById('concept2-functions-container');
+      container.innerHTML = functions.map(f => `
+        <div class="flex items-center justify-between bg-gray-50 p-2 rounded">
+          <span class="font-medium">${f}</span>
+          <input type="number" min="0" placeholder="Places" class="border p-1 rounded w-20 concept2-slot" data-fonction="${f}">
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('draw-concept2').addEventListener('click', async () => {
+      const slots = {};
+      document.querySelectorAll('.concept2-slot').forEach(input => {
+        const f = input.dataset.fonction;
+        const nb = parseInt(input.value) || 0;
+        if (nb > 0) slots[f] = nb;
+      });
+      if (Object.keys(slots).length === 0) {
+        alert('Spécifiez au moins un nombre de places.');
+        return;
+      }
+      const res = await fetch(`${API_BASE}/api/concept2`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ slots })
+      });
+      const data = await res.json();
+      if (data.error) {
+        alert(data.error);
+      } else {
+        const content = document.getElementById('concept2-content');
+        content.innerHTML = Object.entries(data.selection).map(([func, personnes]) => `
+          <div class="mb-3">
+            <span class="font-bold text-indigo-800">${func}</span>
+            <ul class="list-disc list-inside ml-4">
+              ${personnes.map(p => `<li>${p.name} (${p.deja_forme === 'Non' ? 'jamais formé' : 'déjà formé'})</li>`).join('')}
+            </ul>
+          </div>
+        `).join('');
+        document.getElementById('concept2-result').classList.remove('hidden');
+      }
+    });
+
+    // Initialisation
+    loadEmployees();
+    showTab('employees');
+  </script>
+</body>
+</html>
